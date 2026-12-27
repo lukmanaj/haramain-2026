@@ -1,0 +1,64 @@
+---
+title: "Haramain Prayer Explorer"
+description: "Explore archived prayers, imams and Quran recitations in Makkah and Madinah."
+format:
+  html:
+    toc: false
+    page-layout: full
+    include-in-header: assets/styles.html
+    include-after-body:
+      - assets/data.html
+      - assets/explorer.html
+---
+
+```{=html}
+<div id="haramain-explorer">
+  <p class="subtext" id="archive-date"></p>
+  <noscript><p>Enable JavaScript to use the charts and filters.</p></noscript>
+  <form class="filters" aria-label="Prayer filters">
+    <label><span id="mosque-label">Mosque</span><select id="mosque-filter" aria-labelledby="mosque-label"><option value="">Both mosques</option></select></label>
+    <label><span id="prayer-label">Prayer type</span><select id="prayer-filter" aria-labelledby="prayer-label"><option value="">All prayer types</option></select></label>
+    <label><span id="imam-label">Imam</span><select id="imam-filter" aria-labelledby="imam-label"><option value="">All imams</option></select></label>
+    <label>From<input id="date-from" type="date"></label>
+    <label>Through<input id="date-through" type="date"></label>
+    <button type="reset">Reset filters</button>
+  </form>
+  <p id="filter-error" role="alert" hidden></p>
+  <div class="charts">
+    <section class="panel" aria-labelledby="ranking-title">
+      <h2 id="ranking-title">Most prayers led</h2>
+      <p class="subtext">Top 10 ranks, including ties. Select an imam to explore their prayers.</p>
+      <div id="ranking"></div>
+    </section>
+    <section class="panel" aria-labelledby="profile-title">
+      <h2 id="profile-title">Prayers by type</h2>
+      <p class="subtext" id="profile-note"></p>
+      <div id="profile"></div>
+    </section>
+  </div>
+  <section class="panel recitations" aria-labelledby="recitation-title">
+    <h2 id="recitation-title">Prayer recitations</h2>
+    <p id="result-count" class="subtext" role="status"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Recitation results">
+      <table>
+        <thead><tr>
+          <th scope="col">Date</th><th scope="col">Mosque</th><th scope="col">Prayer</th>
+          <th scope="col">Imam</th><th scope="col">Surah</th><th scope="col">Ayahs</th>
+          <th scope="col">Note</th><th scope="col">Source</th>
+        </tr></thead>
+        <tbody id="recitation-rows"></tbody>
+      </table>
+    </div>
+    <p id="empty-results" hidden>No prayers match these filters.</p>
+    <nav class="pagination-controls" aria-label="Recitation results pages">
+      <button id="previous-page" type="button">Previous</button>
+      <span id="page-number" aria-live="polite"></span>
+      <button id="next-page" type="button">Next</button>
+    </nav>
+  </section>
+</div>
+```
+
+The rankings count each archived prayer once per listed imam, even when multiple passages are listed. A joint prayer counts for each credited imam. Passage details may be listed for the prayer as a whole. Archive coverage varies by prayer type and is sparse for Dhuhr and Asr.
+
+[Haramain Recordings archive](https://haramain.info/library/)

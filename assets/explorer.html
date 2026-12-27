@@ -1,0 +1,205 @@
+<script>
+(() => {
+  const root = document.getElementById("haramain-explorer");
+  const data = JSON.parse(document.getElementById("haramain-data").textContent);
+  const byId = (id) => root.querySelector("#" + id);
+  const form = root.querySelector("form");
+  const mosque = byId("mosque-filter");
+  const prayer = byId("prayer-filter");
+  const imam = byId("imam-filter");
+  const from = byId("date-from");
+  const through = byId("date-through");
+  const number = new Intl.NumberFormat("en");
+  const dateFormat = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric", month: "short", year: "numeric", timeZone: "UTC"
+  });
+  const pageSize = 15;
+  let page = 0;
+  let results = [];
+  let prayerCount = 0;
+
+  const names = new Map(data.imams.map((row) => [row.imam_id, row.imam_name || row.imam_id]));
+  const surahs = new Map(data.surahs.map((row) => [row.surah_number, row.surah_name]));
+
+  function groupByPrayer(rows) {
+    const grouped = new Map();
+    for (const row of rows) {
+      if (!grouped.has(row.prayer_id)) grouped.set(row.prayer_id, []);
+      grouped.get(row.prayer_id).push(row);
+    }
+    return grouped;
+  }
+
+  const assignments = groupByPrayer(data.prayer_imams);
+  const passages = groupByPrayer(data.recitations);
+  const prayers = data.prayers.map((row) => ({
+    ...row,
+    imams: [...new Set((assignments.get(row.prayer_id) || [])
+      .sort((a, b) => Number(a.imam_order) - Number(b.imam_order))
+      .map((t) => t.imam_id).filter(Boolean))],
+    passages: (passages.get(row.prayer_id) || [])
+      .sort((a, b) => Number(a.passage_order) - Number(b.passage_order))
+  })).sort((a, b) => b.prayer_date.localeCompare(a.prayer_date) || a.city.localeCompare(b.city));
+
+  const firstDate = prayers.at(-1).prayer_date;
+  const latestDate = prayers[0].prayer_date;
+  from.min = through.min = firstDate;
+  from.max = through.max = latestDate;
+  from.defaultValue = firstDate;
+  through.defaultValue = latestDate;
+  byId("archive-date").textContent = "Archive dates " + dateFormat.format(new Date(firstDate))
+    + " to " + dateFormat.format(new Date(latestDate));
+
+  for (const value of [...new Set(prayers.map((row) => row.city))].sort()) {
+    mosque.add(new Option(value, value));
+  }
+  for (const value of [...new Set(prayers.map((row) => row.prayer_name))].sort()) {
+    prayer.add(new Option(value, value));
+  }
+  for (const [id, label] of [...names].sort((a, b) => a[1].localeCompare(b[1]))) {
+    imam.add(new Option(label, id));
+  }
+
+  function node(type, text, className) {
+    const element = document.createElement(type);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function countBy(keys, label) {
+    const counts = new Map();
+    for (const key of keys) counts.set(key, (counts.get(key) || 0) + 1);
+    return [...counts].map(([key, count]) => ({ key, label: label(key), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }
+
+  function bars(target, items, onSelect) {
+    if (!items.length) {
+      target.replaceChildren(node("p", "No matching prayers.", "subtext"));
+      return;
+    }
+    const list = node("ol", undefined, "bars");
+    for (const item of items) {
+      const row = node("li");
+      const label = node("span", undefined, "bar-name");
+      if (onSelect) {
+        const button = node("button", item.label);
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(imam.value === item.key));
+        button.addEventListener("click", () => onSelect(item.key));
+        label.append(button);
+      } else {
+        label.textContent = item.label;
+      }
+      const track = node("span", undefined, "track");
+      track.setAttribute("aria-hidden", "true");
+      const bar = node("span", undefined, "bar");
+      bar.style.width = (100 * item.count / items[0].count) + "%";
+      track.append(bar);
+      row.append(label, track, node("span", number.format(item.count), "bar-value"));
+      list.append(row);
+    }
+    target.replaceChildren(list);
+  }
+
+  function reference(passage) {
+    if (!passage) return ["—", "Recitation unlisted"];
+    const notes = [];
+    let text = "—";
+    if (passage.verse_detail === "explicit") {
+      text = passage.ayah_start === passage.ayah_end ? passage.ayah_start
+        : passage.ayah_start + "–" + passage.ayah_end;
+    } else if (passage.verse_detail === "review") {
+      text = passage.source_ayah_reference;
+      notes.push("Source range flagged");
+    } else {
+      notes.push("Ayah range unlisted");
+    }
+    if (passage.attribution === "prayer_only") notes.push("Prayer-level attribution");
+    return [text, notes.join(" · ")];
+  }
+
+  function drawTable() {
+    const contents = document.createDocumentFragment();
+    for (const [event, passage] of results.slice(page * pageSize, (page + 1) * pageSize)) {
+      const tr = node("tr");
+      const [ayahs, note] = reference(passage);
+      const chapter = passage ? passage.surah_number + " · " + surahs.get(passage.surah_number) : "—";
+      for (const text of [event.prayer_date, event.city, event.prayer_name,
+        event.imams.map((id) => names.get(id) || id).join(" / ") || "Unlisted", chapter, ayahs, note]) {
+        tr.append(node("td", text));
+      }
+      const cell = node("td", "—");
+      if (/^https:\/\/(haramain\.info|www\.youtube\.com)\//.test(event.source_url)) {
+        const link = node("a", "Open source");
+        link.href = event.source_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        cell.replaceChildren(link);
+      }
+      tr.append(cell);
+      contents.append(tr);
+    }
+    byId("recitation-rows").replaceChildren(contents);
+    const pages = Math.ceil(results.length / pageSize);
+    byId("empty-results").hidden = pages > 0;
+    byId("page-number").textContent = pages > 0 ? "Page " + (page + 1) + " of " + pages : "";
+    byId("previous-page").disabled = page === 0;
+    byId("next-page").disabled = page + 1 >= pages;
+    byId("result-count").textContent = number.format(prayerCount)
+      + (prayerCount === 1 ? " prayer" : " prayers") + " · "
+      + number.format(results.filter(([, passage]) => passage).length) + " listed passages";
+  }
+
+  function update() {
+    const start = from.value || firstDate;
+    const end = through.value || latestDate;
+    const validDates = start <= end;
+    const error = byId("filter-error");
+    error.hidden = validDates;
+    error.textContent = validDates ? "" : "Choose a start date on or before the end date.";
+
+    const inScope = validDates ? prayers.filter((row) => row.prayer_date >= start
+      && row.prayer_date <= end && (!mosque.value || row.city === mosque.value)) : [];
+    const forPrayer = inScope.filter((row) => !prayer.value || row.prayer_name === prayer.value);
+    const ranked = countBy(forPrayer.flatMap((row) => row.imams), (id) => names.get(id) || id);
+    const cutoff = ranked[9]?.count || 0;
+    byId("ranking-title").textContent = prayer.value ? "Most " + prayer.value + " prayers led" : "Most prayers led";
+    bars(byId("ranking"), ranked.filter((row) => row.count >= cutoff), (id) => {
+      imam.value = id;
+      update();
+      imam.focus({ preventScroll: true });
+    });
+
+    const profileImam = imam.value || ranked[0]?.key;
+    byId("profile-title").textContent = profileImam
+      ? (names.get(profileImam) || profileImam) + " by prayer type" : "Prayers by type";
+    byId("profile-note").textContent = profileImam
+      ? (imam.value ? "Selected imam across all prayer types." : "Leading imam across all prayer types.")
+      : "";
+    bars(byId("profile"), countBy(inScope.filter((row) => row.imams.includes(profileImam))
+      .map((row) => row.prayer_name), (type) => type));
+
+    const events = forPrayer.filter((row) => !imam.value || row.imams.includes(imam.value));
+    prayerCount = events.length;
+    results = events.flatMap((row) => row.passages.length
+      ? row.passages.map((passage) => [row, passage]) : [[row, null]]);
+    page = 0;
+    drawTable();
+  }
+
+  form.addEventListener("submit", (event) => event.preventDefault());
+  form.addEventListener("change", update);
+  form.addEventListener("reset", (event) => {
+    event.preventDefault();
+    mosque.value = prayer.value = imam.value = "";
+    from.value = firstDate;
+    through.value = latestDate;
+    update();
+  });
+  byId("previous-page").addEventListener("click", () => { page -= 1; drawTable(); });
+  byId("next-page").addEventListener("click", () => { page += 1; drawTable(); });
+  update();
+})();
+</script>

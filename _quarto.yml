@@ -1,0 +1,12 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - index.qmd
+
+website:
+  title: Haramain Prayer Explorer
+
+format:
+  html:
+    theme: cosmo
