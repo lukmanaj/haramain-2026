@@ -24,7 +24,7 @@ in Chrome without R, RStudio, or a Shiny server.
 
 ## Explore the data
 
-Select a prayer type, mosque and date range to update the leaderboard.
+Select a prayer type, masjid and date range to update the leaderboard.
 Choose an imam to see their breakdown across prayer types and filter the
 recitation table. Each credited imam gets one count for a joint prayer
 regardless of how many Quran passages are listed.
